@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>バイトシフト管理</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Auth -->
+    <section id="auth-view" class="auth-view">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <div class="brand-mark">¥</div>
+          <h1>バイトシフト管理</h1>
+          <p>掛け持ちバイトの予定と収入を、ひとつに。</p>
+        </div>
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth-tab="login">ログイン</button>
+          <button class="auth-tab" data-auth-tab="signup">新規登録</button>
+        </div>
+        <form id="login-form" class="auth-form">
+          <label>メールアドレス<input type="email" name="email" required autocomplete="email"></label>
+          <label>パスワード<input type="password" name="password" required autocomplete="current-password"></label>
+          <p class="form-error" id="login-error"></p>
+          <button type="submit" class="btn primary full">ログイン</button>
+        </form>
+        <form id="signup-form" class="auth-form hidden">
+          <label>メールアドレス<input type="email" name="email" required autocomplete="email"></label>
+          <label>パスワード<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+          <label>パスワード（確認）<input type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
+          <p class="form-error" id="signup-error"></p>
+          <button type="submit" class="btn primary full">アカウント作成</button>
+        </form>
+        <p class="auth-note">デモ用のローカル保存アプリです。データはこのブラウザに保存されます。</p>
+      </div>
+    </section>
+
+    <!-- Main -->
+    <div id="main-view" class="main-view hidden">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-mark small">¥</div>
+          <div>
+            <div class="sidebar-title">シフト管理</div>
+            <div class="sidebar-user" id="sidebar-user"></div>
+          </div>
+        </div>
+        <nav class="nav" id="nav">
+          <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span>ホーム</button>
+          <button class="nav-item" data-view="calendar"><span class="nav-icon">▦</span>カレンダー</button>
+          <button class="nav-item" data-view="income"><span class="nav-icon">¥</span>収入サマリー</button>
+          <button class="nav-item" data-view="recommend"><span class="nav-icon">✦</span>シフト推薦</button>
+          <button class="nav-item" data-view="jobs"><span class="nav-icon">⚑</span>バイトマスタ</button>
+          <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span>設定</button>
+        </nav>
+        <div class="sidebar-footer">
+          <button class="btn ghost full" id="logout-btn">ログアウト</button>
+        </div>
+      </aside>
+
+      <div class="content-wrap">
+        <header class="topbar">
+          <button class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="メニュー">☰</button>
+          <div>
+            <h2 id="view-title">ホーム</h2>
+            <p id="view-subtitle" class="view-subtitle">今月の状況を確認できます</p>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn primary" id="quick-add-btn">＋ 予定を追加</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <!-- Home -->
+          <section id="view-home" class="view">
+            <div class="grid stats-grid" id="home-stats"></div>
+            <div class="grid home-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <h3>年収の壁の進捗</h3>
+                  <span class="muted">見込み累計ベース</span>
+                </div>
+                <div id="home-walls" class="wall-list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header">
+                  <h3>直近のシフト</h3>
+                  <button class="btn ghost small" data-goto="calendar">カレンダーへ</button>
+                </div>
+                <div id="home-upcoming" class="list"></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-header">
+                <h3>おすすめシフト候補</h3>
+                <button class="btn ghost small" data-goto="recommend">もっと見る</button>
+              </div>
+              <div id="home-recommendations" class="recommend-list"></div>
+            </div>
+          </section>
+
+          <!-- Calendar -->
+          <section id="view-calendar" class="view hidden">
+            <div class="panel">
+              <div class="calendar-toolbar">
+                <div class="calendar-nav">
+                  <button class="btn ghost" id="cal-prev">‹</button>
+                  <button class="btn ghost" id="cal-today">今日</button>
+                  <button class="btn ghost" id="cal-next">›</button>
+                  <div class="calendar-title" id="cal-title"></div>
+                </div>
+                <div class="calendar-controls">
+                  <div class="segmented" id="cal-mode">
+                    <button class="seg active" data-mode="month">月</button>
+                    <button class="seg" data-mode="week">週</button>
+                  </div>
+                </div>
+              </div>
+              <div class="calendar-legend" id="calendar-legend"></div>
+              <div id="calendar-container" class="calendar-container"></div>
+            </div>
+          </section>
+
+          <!-- Income -->
+          <section id="view-income" class="view hidden">
+            <div class="panel">
+              <div class="panel-header income-header">
+                <div>
+                  <h3>収入サマリー</h3>
+                  <p class="muted">支払日ベースの年収管理。表示額は概算です。</p>
+                </div>
+                <div class="income-controls">
+                  <label class="inline-field">月
+                    <input type="month" id="income-month">
+                  </label>
+                  <div class="segmented" id="income-basis">
+                    <button class="seg active" data-basis="paid">支払月</button>
+                    <button class="seg" data-basis="worked">稼働月</button>
+                  </div>
+                </div>
+              </div>
+              <div class="grid stats-grid" id="income-stats"></div>
+            </div>
+            <div class="grid home-grid">
+              <div class="panel">
+                <div class="panel-header"><h3>バイト別内訳</h3></div>
+                <div id="income-breakdown" class="list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header"><h3>年収の壁</h3><span class="muted">年間累計との差</span></div>
+                <div id="income-walls" class="wall-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Recommend -->
+          <section id="view-recommend" class="view hidden">
+            <div class="panel">
+              <div class="panel-header recommend-header">
+                <div>
+                  <h3>シフト推薦</h3>
+                  <p class="muted">営業時間・既存予定・余白・最低勤務時間から候補を計算します。</p>
+                </div>
+                <div class="recommend-filters">
+                  <label class="inline-field">開始<input type="date" id="rec-from"></label>
+                  <label class="inline-field">終了<input type="date" id="rec-to"></label>
+                  <label class="inline-field">バイト
+                    <select id="rec-job"><option value="">すべて</option></select>
+                  </label>
+                  <button class="btn primary" id="rec-run">候補を表示</button>
+                </div>
+              </div>
+              <div id="recommendations" class="recommend-list"></div>
+            </div>
+          </section>
+
+          <!-- Jobs -->
+          <section id="view-jobs" class="view hidden">
+            <div class="grid jobs-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <h3>バイト一覧</h3>
+                  <button class="btn primary small" id="job-new-btn">＋ 新規バイト</button>
+                </div>
+                <div id="jobs-list" class="list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header">
+                  <h3 id="job-form-title">バイトを登録</h3>
+                  <button class="btn ghost small danger-text hidden" id="job-delete-btn">削除</button>
+                </div>
+                <form id="job-form" class="form-grid">
+                  <input type="hidden" name="id">
+                  <label>店舗名<input name="storeName" required></label>
+                  <label>ジャンル<input name="genre" placeholder="カフェ、コンビニなど"></label>
+                  <label>時給（円）<input name="hourlyWage" type="number" min="1" step="1" required></label>
+                  <label>表示色<input name="color" type="color" value="#4f7cff"></label>
+                  <label>締め日
+                    <select name="closingDay" id="job-closing-day"></select>
+                  </label>
+                  <label>支払日
+                    <select name="payDay" id="job-pay-day"></select>
+                  </label>
+                  <label>支払月オフセット
+                    <select name="payMonthOffset">
+                      <option value="0">当月払い</option>
+                      <option value="1" selected>翌月払い</option>
+                      <option value="2">翌々月払い</option>
+                    </select>
+                  </label>
+                  <label>最低勤務時間（分）<input name="minShiftMinutes" type="number" min="30" step="30" value="180"></label>
+                  <label>余白（分）<input name="bufferMinutes" type="number" min="0" step="5" value="60"></label>
+                  <label>休憩ルール
+                    <select name="breakRule">
+                      <option value="law">法定（6h超45分/8h超60分）</option>
+                      <option value="custom">カスタム</option>
+                      <option value="none">なし</option>
+                    </select>
+                  </label>
+                  <label>カスタム休憩（分）<input name="customBreakMinutes" type="number" min="0" step="5" value="0"></label>
+                  <label>深夜開始<input name="nightStart" type="time" value="22:00"></label>
+                  <label>深夜終了<input name="nightEnd" type="time" value="05:00"></label>
+                  <label>深夜割増率<input name="nightMultiplier" type="number" min="1" step="0.01" value="1.25"></label>
+                  <label>残業しきい値（分）<input name="overtimeThresholdMinutes" type="number" min="0" step="30" value="480"></label>
+                  <label>残業割増率<input name="overtimeMultiplier" type="number" min="1" step="0.01" value="1.25"></label>
+                  <label>交通費タイプ
+                    <select name="transportType">
+                      <option value="none">なし</option>
+                      <option value="per_shift">シフトごと</option>
+                      <option value="monthly">月額</option>
+                    </select>
+                  </label>
+                  <label>交通費（円）<input name="transportAmount" type="number" min="0" step="1" value="0"></label>
+                  <div class="form-span">
+                    <div class="panel-subheader">
+                      <h4>月別・曜日別営業時間</h4>
+                      <div class="hours-tools">
+                        <label class="inline-field">月
+                          <select id="hours-month"></select>
+                        </label>
+                        <button type="button" class="btn ghost small" id="hours-copy-prev">前月をコピー</button>
+                      </div>
+                    </div>
+                    <div class="hours-table" id="hours-table"></div>
+                    <p class="muted small-text">未チェックの曜日は休業として扱います。日をまたぐ場合は終了を翌日時刻として入力してください（例: 26:00）。</p>
+                  </div>
+                  <p class="form-error form-span" id="job-form-error"></p>
+                  <div class="form-actions form-span">
+                    <button type="button" class="btn ghost" id="job-reset-btn">クリア</button>
+                    <button type="submit" class="btn primary">保存</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- Settings -->
+          <section id="view-settings" class="view hidden">
+            <div class="grid settings-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <h3>年収の壁</h3>
+                  <button class="btn primary small" id="wall-add-btn">＋ 追加</button>
+                </div>
+                <div id="walls-list" class="list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header"><h3>壁の編集</h3></div>
+                <form id="wall-form" class="form-grid">
+                  <input type="hidden" name="id">
+                  <label>名称<input name="name" required placeholder="扶養内 103万"></label>
+                  <label>金額（円）<input name="amount" type="number" min="1" step="1" required></label>
+                  <label class="checkbox-label form-span"><input type="checkbox" name="includeTransport"> 交通費をこの壁の計算に含める</label>
+                  <p class="form-error form-span" id="wall-form-error"></p>
+                  <div class="form-actions form-span">
+                    <button type="button" class="btn ghost danger-text hidden" id="wall-delete-btn">削除</button>
+                    <button type="submit" class="btn primary">保存</button>
+                  </div>
+                </form>
+              </div>
+              <div class="panel form-span">
+                <div class="panel-header"><h3>アカウント</h3></div>
+                <div class="account-box">
+                  <div><div class="muted small-text">ログイン中</div><div id="settings-email"></div></div>
+                  <p class="muted small-text">このデモはブラウザの localStorage にデータを保存します。実運用ではサーバー側認証・DB・バックアップが必要です。</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Event Modal -->
+    <div id="event-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop" data-close-modal></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="event-modal-title">予定を追加</h3>
+          <button class="icon-btn" data-close-modal aria-label="閉じる">×</button>
+        </div>
+        <form id="event-form" class="form-grid">
+          <input type="hidden" name="id">
+          <label>種別
+            <select name="kind" id="event-kind">
+              <option value="shift">シフト</option>
+              <option value="other">通常予定</option>
+            </select>
+          </label>
+          <label id="event-job-field">バイト
+            <select name="jobId" id="event-job"></select>
+          </label>
+          <label id="event-title-field" class="hidden">タイトル<input name="title" placeholder="授業、用事など"></label>
+          <label>開始<input name="startAt" type="datetime-local" required></label>
+          <label>終了<input name="endAt" type="datetime-local" required></label>
+          <label id="event-break-field">実際の休憩（分）<input name="actualBreakMinutes" type="number" min="0" step="5" placeholder="空欄で自動計算"></label>
+          <label class="form-span">メモ<textarea name="note" rows="2" placeholder="任意"></textarea></label>
+          <div id="event-pay-preview" class="pay-preview form-span"></div>
+          <p class="form-error form-span" id="event-form-error"></p>
+          <div class="form-actions form-span">
+            <button type="button" class="btn ghost danger-text hidden" id="event-delete-btn">削除</button>
+            <div class="spacer"></div>
+            <button type="button" class="btn ghost" data-close-modal>キャンセル</button>
+            <button type="submit" class="btn primary">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
