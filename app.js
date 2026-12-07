@@ -322,6 +322,64 @@
     return currentUser.data.events.filter(e => e.kind === 'shift' && getJob(e.jobId)).sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
   }
 
+  // Recent shift patterns used to auto-fill new entries. Distinct job/time/break combos only.
+  function shiftHistory(limit = 20) {
+    const shifts = currentUser.data.events
+      .filter(e => e.kind === 'shift' && getJob(e.jobId))
+      .sort((a,b) => new Date(b.startAt) - new Date(a.startAt));
+    const seen = new Set();
+    const out = [];
+    for (const e of shifts) {
+      const s = new Date(e.startAt), en = new Date(e.endAt);
+      const key = [e.jobId, fmtTime(s), fmtTime(en), e.actualBreakMinutes ?? ''].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(e);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  function pickShiftTemplate(date) {
+    const history = shiftHistory(60);
+    return history.find(e => new Date(e.startAt).getDay() === date.getDay()) || history[0] || null;
+  }
+
+  function fillShiftHistorySelect(selectedId = '') {
+    const sel = $('#event-history');
+    if (!sel) return;
+    const history = shiftHistory(20);
+    sel.innerHTML = history.length
+      ? '<option value="">過去の入力から選択…</option>' + history.map(e => {
+          const job = getJob(e.jobId);
+          const s = new Date(e.startAt), en = new Date(e.endAt);
+          const br = e.actualBreakMinutes == null ? '' : ` / 休憩${e.actualBreakMinutes}分`;
+          return `<option value="${e.id}">${escapeHtml(job.storeName)} ${fmtTime(s)}-${fmtTime(en)}${br}</option>`;
+        }).join('')
+      : '<option value="">履歴がまだありません</option>';
+    sel.disabled = !history.length;
+    sel.value = history.some(e => e.id === selectedId) ? selectedId : '';
+  }
+
+  // Keep the selected calendar day, but copy the shift's start time, duration, job and break.
+  function applyShiftTemplate(tpl, baseDate) {
+    if (!tpl) return;
+    const f = $('#event-form');
+    const s0 = new Date(tpl.startAt), e0 = new Date(tpl.endAt);
+    const base = baseDate ? new Date(baseDate) : new Date();
+    const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), s0.getHours(), s0.getMinutes(), 0, 0);
+    const end = new Date(start.getTime() + Math.max(0, minutesBetween(s0, e0)) * 60000);
+    f.kind.value = 'shift';
+    f.jobId.value = tpl.jobId;
+    f.startAt.value = toLocalInput(start);
+    f.endAt.value = toLocalInput(end);
+    f.actualBreakMinutes.value = tpl.actualBreakMinutes ?? '';
+    syncEventFormKind();
+    updateEventPreview();
+    const hist = $('#event-history');
+    if (hist) hist.value = [...hist.options].some(o => o.value === tpl.id) ? tpl.id : '';
+  }
+
   function computeMonthlyTransportFlags(events) {
     // For monthly transport, count once per job per pay-month.
     const seen = new Set();
@@ -945,7 +1003,7 @@
   }
 
   // ---------- Events modal ----------
-  function openEventModal(ev = null) {
+  function openEventModal(ev = null, options = {}) {
     const isNew = !ev?.id;
     $('#event-modal-title').textContent = isNew ? '予定を追加' : '予定を編集';
     const f = $('#event-form');
@@ -963,6 +1021,21 @@
     $('#event-delete-btn').classList.toggle('hidden', isNew);
     $('#event-form-error').textContent = '';
     syncEventFormKind();
+    fillShiftHistorySelect(ev?.id || '');
+    // New shift: keep the selected calendar day, fill job/time/break from history.
+    if (isNew && f.kind.value === 'shift' && options.autoFill !== false) {
+      const tpl = pickShiftTemplate(start);
+      if (tpl) {
+        let base = start;
+        if (!ev?.startAt) {
+          // Quick-add has no chosen day. If the history time already passed today, use tomorrow.
+          const t0 = new Date(tpl.startAt);
+          const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate(), t0.getHours(), t0.getMinutes());
+          if (candidate < new Date()) base = addDays(startOfDay(start), 1);
+        }
+        applyShiftTemplate(tpl, base);
+      }
+    }
     updateEventPreview();
     $('#event-modal').classList.remove('hidden');
   }
@@ -972,6 +1045,7 @@
   function syncEventFormKind() {
     const kind = $('#event-kind').value;
     $('#event-job-field').classList.toggle('hidden', kind !== 'shift');
+    $('#event-history-field').classList.toggle('hidden', kind !== 'shift');
     $('#event-title-field').classList.toggle('hidden', kind !== 'other');
     $('#event-break-field').classList.toggle('hidden', kind !== 'shift');
     $('#event-pay-preview').classList.toggle('hidden', kind !== 'shift');
@@ -1061,7 +1135,7 @@
     $$('[data-select-wall]', root).forEach(el => el.onclick = () => { state.selectedWallId = el.dataset.selectWall; renderSettings(); });
     $$('[data-add-rec]', root).forEach(btn => btn.onclick = () => {
       const d = JSON.parse(btn.dataset.addRec);
-      openEventModal({ kind:'shift', jobId:d.jobId, startAt:d.start, endAt:d.end, actualBreakMinutes:null });
+      openEventModal({ kind:'shift', jobId:d.jobId, startAt:d.start, endAt:d.end, actualBreakMinutes:null }, { autoFill: false });
     });
   }
 
@@ -1158,6 +1232,12 @@
     // event modal
     $$('[data-close-modal]').forEach(el => el.addEventListener('click', closeEventModal));
     $('#event-kind').addEventListener('change', () => { syncEventFormKind(); updateEventPreview(); });
+    $('#event-history').addEventListener('change', (e) => {
+      const tpl = getEvent(e.target.value);
+      if (!tpl) return;
+      const base = parseLocalInput($('#event-form').startAt.value) || new Date();
+      applyShiftTemplate(tpl, base);
+    });
     ['change','input'].forEach(evt => $('#event-form').addEventListener(evt, (e) => { if (['startAt','endAt','actualBreakMinutes','jobId','kind'].includes(e.target.name)) updateEventPreview(); }));
     $('#event-form').addEventListener('submit', (e) => { e.preventDefault(); $('#event-form-error').textContent=''; try { saveEventFromForm(); } catch(err){ $('#event-form-error').textContent = err.message; } });
     $('#event-delete-btn').addEventListener('click', () => { const id = $('#event-form').id.value; if (id) deleteEvent(id); });
